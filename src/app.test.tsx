@@ -80,6 +80,12 @@ describe('routing', () => {
     expect(screen.getByRole('link', { name: /Terug naar de kaart/ })).toHaveAttribute('href', '/');
   });
 
+  it('links back to the portfolio project page from every page', () => {
+    renderAt('/distilleerderij/bestaat-niet');
+    // Plain anchor: next/link would prepend the /whiskyatlas basePath.
+    expect(screen.getByRole('link', { name: '← Portfolio' })).toHaveAttribute('href', '/projecten/whiskyatlas');
+  });
+
   it('shows a not-found page for an unknown distillery', () => {
     renderAt('/distilleerderij/bestaat-niet');
     expect(screen.getByRole('heading', { level: 1, name: 'Deze pagina bestaat niet' })).toBeInTheDocument();

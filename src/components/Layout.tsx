@@ -35,7 +35,10 @@ export function Layout({ children }: { children: ReactNode }) {
             <span className="brand-sub">Schotland</span>
           </span>
         </Link>
-        <a className="header-link" href="#bronnen">Bronnen</a>
+        <div className="header-links">
+          <a className="header-link" href="/projecten/whiskyatlas">← Portfolio</a>
+          <a className="header-link" href="#bronnen">Bronnen</a>
+        </div>
       </header>
       <main id="inhoud" ref={mainRef} tabIndex={-1}>
         {children}
