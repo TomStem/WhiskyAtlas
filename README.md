@@ -1,4 +1,4 @@
-# Whisky Atlas Schotland
+# Whisky Atlas
 
 Nederlandstalige, interactieve kaart van Schotse whiskydistilleerderijen. Klik een punt op de kaart (of een kaart in de
 lijst), filter op regio, rokerigheid en smaakprofiel, en open per distilleerderij een eigen detailpagina
