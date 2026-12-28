@@ -1,20 +1,14 @@
-import { Link, useLocation, useParams } from 'react-router';
 import { DISTILLERIES, flavourLabel, getDistillery, REGIONS } from '../data/distilleries';
 import { MapView } from '../components/MapView';
 import { FlavourTags, SmokeMeter } from '../components/Tags';
-import { useTitle } from '../useTitle';
+import { BackLink, DetailLink } from './BackLink';
 import { NotFoundPage } from './NotFoundPage';
 
-export function DistilleryPage() {
-  const { slug } = useParams();
+export function DistilleryPage({ slug }: { slug: string }) {
   const d = getDistillery(slug);
-  const location = useLocation();
-  useTitle(d?.name);
 
   if (!d) return <NotFoundPage what="distilleerderij" />;
 
-  // Return to the overview with the filters the visitor came from (when known).
-  const back = `/${(location.state as { search?: string } | null)?.search ?? ''}`;
   const region = REGIONS.find((r) => r.id === d.region)!;
   const siblings = DISTILLERIES.filter((x) => x.region === d.region && x.slug !== d.slug);
   const ns = d.lat >= 0 ? 'N' : 'Z', ew = d.lon >= 0 ? 'O' : 'W';
@@ -22,7 +16,7 @@ export function DistilleryPage() {
   return (
     <div className={`page detail region-${d.region}`}>
       <nav aria-label="Kruimelpad">
-        <Link to={back} className="back">← Terug naar de kaart</Link>
+        <BackLink />
       </nav>
       <header className="detail-head">
         <p className="eyebrow">
@@ -80,7 +74,7 @@ export function DistilleryPage() {
           <h2 id="meer">Meer uit {region.label}</h2>
           <ul className="siblings">
             {siblings.map((s) => (
-              <li key={s.slug}><Link to={`/distilleerderij/${s.slug}`} state={location.state}>{s.name}</Link></li>
+              <li key={s.slug}><DetailLink slug={s.slug}>{s.name}</DetailLink></li>
             ))}
           </ul>
         </section>

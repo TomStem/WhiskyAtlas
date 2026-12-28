@@ -1,14 +1,70 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-// RouterProvider comes from the main entry here so tests share one React Router instance.
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { DISTILLERIES } from './data/distilleries';
-import { routes } from './router';
+import { Layout } from './components/Layout';
+import { DistilleryPage } from './views/DistilleryPage';
+import { HomePage } from './views/HomePage';
+import { NotFoundPage } from './views/NotFoundPage';
+
+// Minimal in-memory stand-in for the Next.js App Router (path and search; basePath is added by Next itself).
+const nav = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const s = { path: '/', search: '', version: 0 };
+  const go = (href: string) => {
+    const [path, search = ''] = href.split('?');
+    s.path = path;
+    s.search = search ? `?${search}` : '';
+    history.replaceState(null, '', href);
+    s.version++;
+    listeners.forEach((l) => l());
+  };
+  const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l));
+  return { s, go, subscribe };
+});
+
+vi.mock('next/navigation', () => {
+  const use = () => useSyncExternalStore(nav.subscribe, () => nav.s.version);
+  return {
+    usePathname: () => (use(), nav.s.path),
+    useSearchParams: () => (use(), new URLSearchParams(nav.s.search)),
+    useRouter: () => ({ push: nav.go, replace: nav.go }),
+  };
+});
+
+vi.mock('next/link', () => ({
+  default: ({ href, onClick, onNavigate, children, ...rest }: {
+    href: string; onClick?: () => void; onNavigate?: () => void; children: ReactNode;
+  }) => (
+    <a
+      href={href}
+      {...rest}
+      onClick={(e) => {
+        e.preventDefault();
+        onClick?.();
+        onNavigate?.();
+        nav.go(href);
+      }}
+    >
+      {children}
+    </a>
+  ),
+}));
+
+// Mirrors the App Router: static routes, a [slug] route that 404s for unknown slugs, and a catch-all not-found.
+function Routes() {
+  const path = useSyncExternalStore(nav.subscribe, () => nav.s.path);
+  const m = path.match(/^\/distilleerderij\/([^/]+)$/);
+  if (path === '/') return <HomePage />;
+  if (m && DISTILLERIES.some((d) => d.slug === m[1])) return <DistilleryPage slug={m[1]} />;
+  return <NotFoundPage />;
+}
 
 function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(<RouterProvider router={router} />);
-  return router;
+  history.replaceState(null, '', path);
+  nav.go(path);
+  render(<Layout><Routes /></Layout>);
+  return { location: nav.s };
 }
 
 describe('routing', () => {
@@ -18,15 +74,15 @@ describe('routing', () => {
     expect(screen.getByRole('heading', { name: "Whisky's" })).toBeInTheDocument();
     expect(screen.getByText('Laphroaig 10 Year Old')).toBeInTheDocument();
     expect(screen.getByText('Rook: uitgesproken')).toBeInTheDocument();
-    expect(document.title).toBe('Laphroaig – Whisky Atlas Schotland');
     // The location map on the detail page is display-only.
     expect(screen.queryByRole('button', { name: /Laphroaig, Islay/ })).not.toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Laphroaig, Islay/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Terug naar de kaart/ })).toHaveAttribute('href', '/');
   });
 
   it('shows a not-found page for an unknown distillery', () => {
     renderAt('/distilleerderij/bestaat-niet');
-    expect(screen.getByRole('heading', { level: 1, name: /kennen we niet/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Deze pagina bestaat niet' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Terug naar de kaart' })).toHaveAttribute('href', '/');
   });
 
@@ -39,12 +95,20 @@ describe('routing', () => {
     const user = userEvent.setup();
     const router = renderAt('/?regio=islay');
     await user.click(screen.getByRole('link', { name: 'Ardbeg' }));
-    expect(router.state.location.pathname).toBe('/distilleerderij/ardbeg');
+    expect(router.location.path).toBe('/distilleerderij/ardbeg');
     expect(screen.getByRole('heading', { level: 1, name: 'Ardbeg' })).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: /Terug naar de kaart/ }));
-    expect(router.state.location.pathname).toBe('/');
-    expect(router.state.location.search).toBe('?regio=islay');
+    expect(router.location.path).toBe('/');
+    expect(router.location.search).toBe('?regio=islay');
     expect(screen.getByRole('radio', { name: 'Islay' })).toBeChecked();
+  });
+
+  it('keeps filters when navigating between distilleries', async () => {
+    const user = userEvent.setup();
+    renderAt('/?regio=islay');
+    await user.click(screen.getByRole('link', { name: 'Ardbeg' }));
+    await user.click(screen.getByRole('link', { name: 'Laphroaig' }));
+    expect(screen.getByRole('link', { name: /Terug naar de kaart/ })).toHaveAttribute('href', '/?regio=islay');
   });
 });
 
@@ -59,7 +123,7 @@ describe('overview filters', () => {
     const user = userEvent.setup();
     const router = renderAt('/');
     await user.click(screen.getByRole('radio', { name: 'Uitgesproken' }));
-    expect(router.state.location.search).toBe('?rook=sterk');
+    expect(router.location.search).toBe('?rook=sterk');
     expect(screen.getByRole('status')).toHaveTextContent('2 van');
     expect(screen.getAllByRole('link', { name: /^(Laphroaig|Ardbeg)$/ })).toHaveLength(2);
     expect(screen.queryByRole('link', { name: 'Glenfiddich' })).not.toBeInTheDocument();

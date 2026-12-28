@@ -1,8 +1,6 @@
-import { Link } from 'react-router';
-import { useTitle } from '../useTitle';
+import Link from 'next/link';
 
 export function NotFoundPage({ what = 'pagina' }: { what?: 'pagina' | 'distilleerderij' }) {
-  useTitle('Niet gevonden');
   return (
     <section className="page narrow notfound">
       <p className="ghost-number" aria-hidden="true">404</p>
@@ -13,7 +11,7 @@ export function NotFoundPage({ what = 'pagina' }: { what?: 'pagina' | 'distillee
           ? 'Er staat geen distilleerderij met dit adres in de atlas. Mogelijk is de link verouderd of verkeerd getypt.'
           : 'Het adres dat je opende bestaat niet. Mogelijk is de link verouderd of verkeerd getypt.'}
       </p>
-      <p><Link className="button" to="/">Terug naar de kaart</Link></p>
+      <p><Link className="button" href="/">Terug naar de kaart</Link></p>
     </section>
   );
 }

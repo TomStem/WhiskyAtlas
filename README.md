@@ -4,7 +4,7 @@ Nederlandstalige, interactieve kaart van Schotse whiskydistilleerderijen. Klik e
 lijst), filter op regio, rokerigheid en smaakprofiel, en open per distilleerderij een eigen detailpagina
 (`/whiskyatlas/distilleerderij/:slug`).
 
-Stack: React 19, React Router v7 (library mode, `createBrowserRouter`), TypeScript, Vite, Vitest + Testing Library.
+Stack: React 19, Next.js 16 (App Router, `basePath` `/whiskyatlas`), TypeScript, Vitest + Testing Library.
 
 ## Bediening
 
@@ -15,7 +15,7 @@ naar de detailpagina.
 
 ## Vereisten
 
-Node.js **22.12 of nieuwer** (getest met 24.16). De standaard Node 20.10 is te oud voor Vite 8. Met nvm:
+Node.js **22.22.2+, 24.15+ of 26+** (getest met 24.16). De standaard Node 20.10 is te oud voor de testtoolchain. Met nvm:
 
 ```bash
 export PATH="$HOME/.nvm/versions/node/v24.16.0/bin:$PATH"
@@ -25,15 +25,16 @@ export PATH="$HOME/.nvm/versions/node/v24.16.0/bin:$PATH"
 
 ```bash
 npm install
-npm run dev        # ontwikkelserver op http://localhost:5173/whiskyatlas/ (deep links werken)
-npm run build      # typecheck + productiebuild naar dist/whisky-atlas
-npm run preview    # serveert de build op http://localhost:4173/whiskyatlas/ (met SPA-fallback)
-npm test           # Vitest: filters, dataset en routing (deep link, 404)
+npm run dev        # ontwikkelserver op http://localhost:3000/whiskyatlas (deep links werken)
+npm run build      # Next.js-productiebuild (incl. typecheck) naar .next
+npm start          # serveert de build op http://localhost:3000/whiskyatlas
+npm test           # Vitest: filters, dataset, navigatie en 404-pagina
 npm run build:map  # optioneel: kaartpad opnieuw genereren uit Natural Earth (downloadt ~40 MB)
 ```
 
-Bij hosting van de build moet de server onbekende paden naar `index.html` doorsturen (SPA-fallback), anders werken
-directe links naar detailpagina's niet. `vercel.json` regelt dit voor Vercel en serveert de app onder `/whiskyatlas/`.
+Detailpagina's worden bij de build statisch voorgerenderd (`generateStaticParams`); onbekende adressen geven een echte
+404. `vercel.json` kiest het Next.js-framework; de app draait onder `/whiskyatlas` via `basePath` in `next.config.ts`
+(waarde in `lib/base-path.ts`). Er zijn geen SPA-rewrites meer nodig.
 
 ## Gegevens, kaart en bronnen
 
@@ -54,24 +55,23 @@ directe links naar detailpagina's niet. `vercel.json` regelt dit voor Vercel en 
 ## Structuur
 
 ```
-index.html                 Vite-ingang (lang="nl", viewport)
-src/main.tsx               startpunt
-src/router.tsx             routes: /, /distilleerderij/:slug, * (niet gevonden)
+app/                       Next.js-routes: layout (metadata), /, /distilleerderij/[slug], not-found
+lib/base-path.ts           basePath /whiskyatlas
 src/filters.ts             filterlogica + URL-parameters
 src/data/                  dataset en kaartgeometrie
-src/components/, pages/    UI
+src/components/, views/    UI (views = pagina-inhoud; niet `pages/`, dat Next.js als Pages Router zou lezen)
 src/styles/atlas.css       stijl (donker, kaart-eerst, responsive, prefers-reduced-motion)
 ```
 
 ## Oude Angular-bestanden (niet meer in gebruik)
 
 Dit project was eerder een Angular-piramidesite. Die is vervangen; Angular staat niet meer in `package.json` en draait
-niet meer. Omdat de map geen git-repository is, zijn de oude bestanden bewust **niet verwijderd**. Ze worden door de
+niet meer. De oude bestanden zijn bewust **niet verwijderd**. Ze worden door de
 nieuwe build/config genegeerd en mogen door jou veilig worden opgeruimd:
 
-- `src/app/` (incl. `rooms.ts`), `src/main.ts`, `src/index.html`, `src/styles.css`
+- `src/app/` (incl. `rooms.ts`), `src/main.ts`, `src/index.html`, `src/styles.css` (de Next.js-routes staan in `/app`)
 - `angular.json`, `tsconfig.app.json`, `tsconfig.spec.json`
 - `public/favicon.ico` (nieuw icoon: `public/favicon.svg`)
-- `dist/egypt/` (oude build; de nieuwe build gaat naar `dist/whisky-atlas/`)
+- `dist/egypt/` en `dist/whisky-atlas/` (oude builds; de nieuwe build gaat naar `.next/`)
 
-`tsconfig.json` is wél vervangen door een React-configuratie (`src/app` en `src/main.ts` zijn daar uitgesloten).
+`tsconfig.json` is wél vervangen door een Next.js-configuratie (`src/app` en `src/main.ts` zijn daar uitgesloten).

@@ -1,3 +1,5 @@
+'use client';
+
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { MAP_HEIGHT, MAP_WIDTH, SCOTLAND_PATH, project } from '../data/scotland-map';
 import { regionLabel, type Distillery } from '../data/distilleries';

@@ -1,11 +1,13 @@
+'use client';
+
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { DISTILLERIES, regionLabel } from '../data/distilleries';
 import { EMPTY_FILTERS, filterDistilleries, filtersToParams, hasActiveFilters, parseFilters, type Filters } from '../filters';
 import { FilterPanel } from '../components/FilterPanel';
 import { MapView } from '../components/MapView';
 import { FlavourTags, SmokeMeter } from '../components/Tags';
-import { useTitle } from '../useTitle';
+import { DetailLink } from './BackLink';
 
 /** Side columns beside the map on wide screens; bottom sheets below this width. */
 const WIDE = '(min-width: 1100px)';
@@ -26,9 +28,9 @@ function useWide() {
 type Panel = 'filters' | 'list';
 
 export function HomePage() {
-  useTitle();
-  const [params, setParams] = useSearchParams();
-  const { search } = useLocation();
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
   const wide = useWide();
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const filtersToggle = useRef<HTMLButtonElement>(null);
@@ -50,13 +52,16 @@ export function HomePage() {
     if (!wide) setOpen((o) => (o.filters && o.list ? { filters: true, list: false } : o));
   }, [wide]);
 
-  const filters = parseFilters(params);
+  const filters = parseFilters(new URLSearchParams(params.toString()));
   const results = filterDistilleries(DISTILLERIES, filters);
   const selected = results.find((d) => d.slug === selectedSlug) ?? null;
   const regionMembers = filters.region ? DISTILLERIES.filter((d) => d.region === filters.region) : [];
   const activeCount = (filters.region ? 1 : 0) + (filters.smoke ? 1 : 0) + filters.flavours.length;
 
-  const setFilters = (next: Filters) => setParams(filtersToParams(next), { replace: true });
+  const setFilters = (next: Filters) => {
+    const qs = filtersToParams(next).toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
   const count = results.length;
   const sheetOpen = !wide && (open.filters || open.list);
 
@@ -130,9 +135,9 @@ export function HomePage() {
             <p className="preview-whiskies">
               <strong>Whisky's:</strong> {selected.whiskies.map((w) => w.name).join(', ')}
             </p>
-            <Link className="button" to={`/distilleerderij/${selected.slug}`} state={{ search }}>
+            <DetailLink className="button" slug={selected.slug} search={params.toString() ? `?${params}` : ''}>
               Bekijk {selected.name}
-            </Link>
+            </DetailLink>
           </article>
         )}
 
@@ -186,7 +191,7 @@ export function HomePage() {
             {results.map((d) => (
               <li key={d.slug} className={`card region-${d.region}${selected?.slug === d.slug ? ' is-selected' : ''}`}>
                 <h3>
-                  <Link to={`/distilleerderij/${d.slug}`} state={{ search }}>{d.name}</Link>
+                  <DetailLink slug={d.slug} search={params.toString() ? `?${params}` : ''}>{d.name}</DetailLink>
                 </h3>
                 <p className="meta">
                   <span className={`swatch region-${d.region}`} aria-hidden="true" />
