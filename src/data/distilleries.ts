@@ -1,8 +1,10 @@
-// Handmatig samengestelde dataset (eerste versie). Alle indelingen zijn indicatief:
+// Handmatig samengestelde profielen. Regio's en smaakindelingen zijn indicatief:
 // - Regio's volgen de gangbare whiskyregio-indeling, niet een officiële grens.
 // - Rokerigheid en smaak beschrijven de typische huisstijl van de standaardreeks, geen beoordeling.
 // - Coördinaten zijn afgerond op ca. 1 km nauwkeurig (plaats van de distilleerderij).
 // - Oprichtingsjaren zijn de algemeen vermelde jaren; bij twijfel is geen jaar opgenomen.
+
+import { SWA_DISTILLERIES } from './swa-distilleries';
 
 export type RegionId = 'speyside' | 'highland' | 'islay' | 'islands' | 'lowland' | 'campbeltown';
 export type SmokeLevel = 'licht' | 'matig' | 'sterk';
@@ -21,10 +23,10 @@ export interface Distillery {
   lon: number;
   lat: number;
   founded?: number;
-  smoke: SmokeLevel;
-  flavours: FlavourId[];
-  summary: string;
-  whiskies: Whisky[];
+  smoke?: SmokeLevel;
+  flavours?: FlavourId[];
+  summary?: string;
+  whiskies?: Whisky[];
 }
 
 export const REGIONS: { id: RegionId; label: string; blurb: string }[] = [
@@ -51,7 +53,7 @@ export const FLAVOURS: { id: FlavourId; label: string }[] = [
   { id: 'maritiem', label: 'Maritiem (zout)' },
 ];
 
-export const DISTILLERIES: Distillery[] = [
+const CURATED_DISTILLERIES: Distillery[] = [
   {
     slug: 'glenfiddich', name: 'Glenfiddich', region: 'speyside', place: 'Dufftown', lon: -3.129, lat: 57.454, founded: 1887,
     smoke: 'licht', flavours: ['fruitig', 'bloemig', 'zoet'],
@@ -253,6 +255,13 @@ export const DISTILLERIES: Distillery[] = [
       { name: 'Bladnoch Talia', note: 'Licht en zacht van karakter.' },
     ],
   },
+];
+
+export const DISTILLERIES: Distillery[] = [
+  ...CURATED_DISTILLERIES,
+  ...SWA_DISTILLERIES.filter((source) =>
+    !CURATED_DISTILLERIES.some((curated) => curated.slug === source.slug),
+  ),
 ];
 
 export const getDistillery = (slug: string | undefined) => DISTILLERIES.find((d) => d.slug === slug);

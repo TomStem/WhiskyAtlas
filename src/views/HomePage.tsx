@@ -3,22 +3,23 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { DISTILLERIES, regionLabel } from '../data/distilleries';
-import { EMPTY_FILTERS, filterDistilleries, filtersToParams, hasActiveFilters, parseFilters, type Filters } from '../filters';
+import { EMPTY_FILTERS, filterDistilleries, filtersToParams, hasActiveFilters, hasSearch, parseFilters, sortByName, type Filters } from '../filters';
 import { FilterPanel } from '../components/FilterPanel';
 import { MapView } from '../components/MapView';
+import { DistilleryDialog } from '../components/DistilleryDialog';
 import { FlavourTags, SmokeMeter } from '../components/Tags';
 import { DetailLink } from './BackLink';
 
 /** Side columns beside the map on wide screens; bottom sheets below this width. */
 const WIDE = '(min-width: 1100px)';
-const matches = () => (typeof window.matchMedia === 'function' ? window.matchMedia(WIDE).matches : true);
 
 function useWide() {
-  const [wide, setWide] = useState(matches);
+  const [wide, setWide] = useState(true);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
     const mql = window.matchMedia(WIDE);
     const onChange = () => setWide(mql.matches);
+    onChange();
     mql.addEventListener('change', onChange);
     return () => mql.removeEventListener('change', onChange);
   }, []);
@@ -33,33 +34,38 @@ export function HomePage() {
   const router = useRouter();
   const wide = useWide();
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+  // Zoomed to from the list without opening the detail dialog.
+  const [focusedSlug, setFocusedSlug] = useState<string | null>(null);
   const filtersToggle = useRef<HTMLButtonElement>(null);
   const listToggle = useRef<HTMLButtonElement>(null);
-  const previewRef = useRef<HTMLElement>(null);
-  const focusPreview = useRef(false);
+  const opener = useRef<HTMLElement | SVGElement | null>(null);
   // Wide: both columns start open. Narrow: everything starts closed so the map comes first.
-  const [open, setOpen] = useState<Record<Panel, boolean>>(() => ({ filters: matches(), list: matches() }));
-
-  useEffect(() => {
-    if (selectedSlug && focusPreview.current) {
-      previewRef.current?.focus();
-      focusPreview.current = false;
-    }
-  }, [selectedSlug, open]);
+  const [open, setOpen] = useState<Record<Panel, boolean>>({ filters: true, list: true });
 
   // Moving from a wide to a narrow screen must not leave two sheets stacked on the map.
   useEffect(() => {
-    if (!wide) setOpen((o) => (o.filters && o.list ? { filters: true, list: false } : o));
+    if (!wide) setOpen((o) => (o.filters && o.list ? { filters: false, list: false } : o));
   }, [wide]);
 
-  const filters = parseFilters(new URLSearchParams(params.toString()));
-  const results = filterDistilleries(DISTILLERIES, filters);
+  const urlFilters = parseFilters(new URLSearchParams(params.toString()));
+  // The input is the source of truth while typing; the URL follows so links and "terug" keep the search.
+  const [query, setQuery] = useState(urlFilters.query ?? '');
+  useEffect(() => {
+    const syncSearch = () => setQuery(parseFilters(new URLSearchParams(window.location.search)).query ?? '');
+    window.addEventListener('popstate', syncSearch);
+    return () => window.removeEventListener('popstate', syncSearch);
+  }, []);
+  const filters: Filters = { ...urlFilters, query };
+  const results = sortByName(filterDistilleries(DISTILLERIES, filters));
+  const searching = hasSearch(filters);
+  const filtered = hasActiveFilters(filters);
   const selected = results.find((d) => d.slug === selectedSlug) ?? null;
+  const mapTarget = selected ?? results.find((d) => d.slug === focusedSlug) ?? null;
   const regionMembers = filters.region ? DISTILLERIES.filter((d) => d.region === filters.region) : [];
   const activeCount = (filters.region ? 1 : 0) + (filters.smoke ? 1 : 0) + filters.flavours.length;
 
   const setFilters = (next: Filters) => {
-    const qs = filtersToParams(next).toString();
+    const qs = filtersToParams({ ...next, query: next.query ?? query }).toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
   const count = results.length;
@@ -73,21 +79,44 @@ export function HomePage() {
     activeToggle.current?.focus();
   };
 
+  const select = (slug: string) => {
+    const activeElement = document.activeElement;
+    opener.current = activeElement instanceof HTMLElement || activeElement instanceof SVGElement ? activeElement : null;
+    setSelectedSlug(slug);
+    setFocusedSlug(null);
+  };
+  const showOnMap = (slug: string) => {
+    setSelectedSlug(null);
+    setFocusedSlug(slug);
+    if (!wide) {
+      setOpen({ filters: false, list: false });
+      listToggle.current?.focus();
+    }
+  };
   const closeSelection = () => {
-    if (previewRef.current?.contains(document.activeElement)) listToggle.current?.focus();
+    const target = opener.current;
+    (target?.isConnected && !target.closest('[hidden]') ? target : listToggle.current)?.focus();
+    // Keep the map on this marker (not re-clustered) so focus can return to it.
+    setFocusedSlug(selectedSlug);
     setSelectedSlug(null);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape') return;
-    if (sheetOpen) closeSheets();
-    else if (selected) closeSelection();
+    if (e.key === 'Escape' && sheetOpen) closeSheets();
   };
 
   const statusText =
     count === 0
       ? 'Geen distilleerderijen gevonden'
-      : `${count} van ${DISTILLERIES.length} distilleerderijen ${hasActiveFilters(filters) ? 'passen bij je filters' : 'in de atlas'}`;
+      : `${count} van ${DISTILLERIES.length} distilleerderijen ${
+          searching || filtered
+            ? `passen bij je ${searching && filtered ? 'zoekopdracht en filters' : searching ? 'zoekopdracht' : 'filters'}`
+            : 'in de atlas'
+        }`;
+  const clearSearch = () => {
+    setQuery('');
+    setFilters({ ...filters, query: '' });
+  };
 
   const closeButton = (label: string) => (
     <button type="button" className="icon-button" onClick={closeSheets} aria-label={label}>
@@ -97,7 +126,7 @@ export function HomePage() {
 
   return (
     <div
-      className={`stage${(open.filters || selected) && wide ? ' left-open' : ''}${open.list && wide ? ' right-open' : ''}${sheetOpen ? ' sheet-open' : ''}`}
+      className={`stage${open.filters && wide ? ' left-open' : ''}${open.list && wide ? ' right-open' : ''}${sheetOpen ? ' sheet-open' : ''}`}
       onKeyDown={onKeyDown}
     >
       <section className="title-card">
@@ -111,51 +140,43 @@ export function HomePage() {
       <MapView
         all={DISTILLERIES}
         active={results}
-        selected={selected?.slug}
-        onSelect={setSelectedSlug}
-        fitTo={regionMembers}
+        selected={mapTarget?.slug}
+        onSelect={select}
+        fitTo={mapTarget ? [mapTarget] : regionMembers}
+        minWidth={mapTarget ? 85 : undefined}
+        onClearTarget={() => {
+          setSelectedSlug(null);
+          setFocusedSlug(null);
+        }}
       />
 
       <div className="col-left">
-        {selected && (
-          <article ref={previewRef} tabIndex={-1} className="preview" aria-label={`Geselecteerd: ${selected.name}`}>
-            <button
-              type="button" className="icon-button" onClick={closeSelection}
-              aria-label={`Selectie ${selected.name} sluiten`}
-            >
-              <span aria-hidden="true">×</span>
-            </button>
-            <p className="eyebrow">
-              <span className={`swatch region-${selected.region}`} aria-hidden="true" />
-              {regionLabel(selected.region)} · {selected.place}
-            </p>
-            <h2>{selected.name}</h2>
-            <SmokeMeter level={selected.smoke} />
-            <FlavourTags flavours={selected.flavours} />
-            <p className="preview-whiskies">
-              <strong>Whisky's:</strong> {selected.whiskies.map((w) => w.name).join(', ')}
-            </p>
-            <DetailLink className="button" slug={selected.slug} search={params.toString() ? `?${params}` : ''}>
-              Bekijk {selected.name}
-            </DetailLink>
-          </article>
-        )}
-
         <div id="panel-filters" className="panel panel-filters" hidden={!open.filters}>
           <div className="panel-head">
             <h2>Verfijn de kaart</h2>
             {!wide && closeButton('Filters sluiten')}
           </div>
-          <FilterPanel filters={filters} onChange={setFilters} onReset={() => setFilters(EMPTY_FILTERS)} />
+          <FilterPanel filters={filters} onChange={setFilters} onReset={() => setFilters({ ...EMPTY_FILTERS, query })} />
         </div>
       </div>
 
       {count === 0 && (
         <div className="empty">
-          <p>Geen enkele distilleerderij combineert deze keuzes. Probeer een filter te verruimen.</p>
-          <button type="button" className="button" onClick={() => setFilters(EMPTY_FILTERS)}>
-            Alle filters wissen
-          </button>
+          <p>
+            {searching && filtered
+              ? `Geen enkele distilleerderij met “${query.trim()}” in de naam past bij je filters.`
+              : searching
+                ? `Geen enkele distilleerderij met “${query.trim()}” in de naam.`
+                : 'Geen enkele distilleerderij combineert deze keuzes. Probeer een filter te verruimen.'}
+          </p>
+          {searching && (
+            <button type="button" className="button" onClick={clearSearch}>Zoekopdracht wissen</button>
+          )}
+          {filtered && (
+            <button type="button" className="button" onClick={() => setFilters({ ...EMPTY_FILTERS, query })}>
+              Alle filters wissen
+            </button>
+          )}
         </div>
       )}
 
@@ -182,14 +203,36 @@ export function HomePage() {
       <section id="panel-list" className="panel panel-list" hidden={!open.list} aria-labelledby="results-title">
         <div className="panel-head">
           <h2 id="results-title">Distilleerderijen</h2>
+          <a
+            className="source-link"
+            href="https://www.scotch-whisky.org.uk/discover-scotch/distillery-map/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Bron: SWA
+          </a>
           {!wide && closeButton('Lijst sluiten')}
         </div>
+        <div className="list-search" role="search">
+          <label htmlFor="list-search-input">Zoek op naam</label>
+          <input
+            id="list-search-input" type="search" value={query} autoComplete="off" maxLength={60}
+            placeholder="Bijv. Glen" aria-describedby="list-search-hint"
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setFilters({ ...filters, query: e.target.value });
+            }}
+          />
+          <p id="list-search-hint" className="hint">Filtert de lijst en de kaart, samen met de filters.</p>
+        </div>
         {count === 0 ? (
-          <p className="hint">Geen resultaten bij deze filters.</p>
+          <p className="hint">
+            {searching && filtered ? 'Geen resultaten bij deze zoekopdracht en filters.' : searching ? 'Geen resultaten bij deze zoekopdracht.' : 'Geen resultaten bij deze filters.'}
+          </p>
         ) : (
           <ul className="cards">
             {results.map((d) => (
-              <li key={d.slug} className={`card region-${d.region}${selected?.slug === d.slug ? ' is-selected' : ''}`}>
+              <li key={d.slug} className={`card region-${d.region}${mapTarget?.slug === d.slug ? ' is-selected' : ''}`}>
                 <h3>
                   <DetailLink slug={d.slug} search={params.toString() ? `?${params}` : ''}>{d.name}</DetailLink>
                 </h3>
@@ -197,16 +240,12 @@ export function HomePage() {
                   <span className={`swatch region-${d.region}`} aria-hidden="true" />
                   {regionLabel(d.region)} · {d.place}
                 </p>
-                <SmokeMeter level={d.smoke} />
-                <FlavourTags flavours={d.flavours} />
+                {d.smoke && <SmokeMeter level={d.smoke} />}
+                {d.flavours && <FlavourTags flavours={d.flavours} />}
                 <button
-                  type="button" className="link-button" aria-pressed={selected?.slug === d.slug}
+                  type="button" className="link-button" aria-pressed={mapTarget?.slug === d.slug}
                   aria-label={`Toon ${d.name} op de kaart`}
-                  onClick={() => {
-                    if (!wide) focusPreview.current = true;
-                    setSelectedSlug(d.slug);
-                    if (!wide) setOpen({ filters: false, list: false });
-                  }}
+                  onClick={() => showOnMap(d.slug)}
                 >
                   Toon op kaart
                 </button>
@@ -215,6 +254,13 @@ export function HomePage() {
           </ul>
         )}
       </section>
+      {selected && (
+        <DistilleryDialog distillery={selected} onClose={closeSelection}>
+          <DetailLink className="button" slug={selected.slug} search={params.toString() ? `?${params}` : ''}>
+            Bekijk {selected.name}
+          </DetailLink>
+        </DistilleryDialog>
+      )}
     </div>
   );
 }

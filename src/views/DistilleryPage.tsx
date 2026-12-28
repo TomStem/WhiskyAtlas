@@ -24,7 +24,7 @@ export function DistilleryPage({ slug }: { slug: string }) {
           {region.label}
         </p>
         <h1>{d.name}</h1>
-        <p className="lede">{d.summary}</p>
+        <p className="lede">{d.summary ?? 'Distilleerderij op de kaart van Schotland.'}</p>
       </header>
 
       <div className="detail-grid">
@@ -44,21 +44,27 @@ export function DistilleryPage({ slug }: { slug: string }) {
 
           <section aria-labelledby="smaak">
             <h2 id="smaak">Smaakprofiel</h2>
-            <SmokeMeter level={d.smoke} />
-            <FlavourTags flavours={d.flavours} />
-            <p className="hint">
-              Typische huisstijl: {d.flavours.map((f) => flavourLabel(f).replace(/ \(.*\)/, '').toLowerCase()).join(', ')}.
-              Individuele uitvoeringen kunnen afwijken.
-            </p>
+            {d.smoke && d.flavours ? (
+              <>
+                <SmokeMeter level={d.smoke} />
+                <FlavourTags flavours={d.flavours} />
+                <p className="hint">
+                  Typische huisstijl: {d.flavours.map((f) => flavourLabel(f).replace(/ \(.*\)/, '').toLowerCase()).join(', ')}.
+                  Individuele uitvoeringen kunnen afwijken.
+                </p>
+              </>
+            ) : <p className="hint">Nog geen smaakprofiel beschikbaar.</p>}
           </section>
 
           <section aria-labelledby="whiskys">
             <h2 id="whiskys">Whisky's</h2>
-            <ul className="whiskies">
-              {d.whiskies.map((w) => (
-                <li key={w.name}><strong>{w.name}</strong><span>{w.note}</span></li>
-              ))}
-            </ul>
+            {d.whiskies && d.whiskies.length > 0 ? (
+              <ul className="whiskies">
+                {d.whiskies.map((w) => (
+                  <li key={w.name}><strong>{w.name}</strong><span>{w.note}</span></li>
+                ))}
+              </ul>
+            ) : <p className="hint">Nog geen whiskyselecties beschikbaar.</p>}
           </section>
         </div>
 

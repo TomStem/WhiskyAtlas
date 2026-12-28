@@ -1,6 +1,6 @@
-import { flavourLabel, smokeLabel, type Distillery } from '../data/distilleries';
+import { flavourLabel, smokeLabel, type FlavourId, type SmokeLevel } from '../data/distilleries';
 
-export function SmokeMeter({ level }: { level: Distillery['smoke'] }) {
+export function SmokeMeter({ level }: { level: SmokeLevel }) {
   const n = level === 'licht' ? 1 : level === 'matig' ? 2 : 3;
   return (
     <span className="smoke">
@@ -12,7 +12,7 @@ export function SmokeMeter({ level }: { level: Distillery['smoke'] }) {
   );
 }
 
-export function FlavourTags({ flavours }: { flavours: Distillery['flavours'] }) {
+export function FlavourTags({ flavours }: { flavours: FlavourId[] }) {
   return (
     <ul className="tags" aria-label="Smaakprofiel">
       {flavours.map((f) => <li key={f}>{flavourLabel(f).replace(/ \(.*\)/, '')}</li>)}
