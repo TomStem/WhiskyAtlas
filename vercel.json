@@ -1,0 +1,10 @@
+{
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist/whisky-atlas",
+  "rewrites": [
+    { "source": "/whiskyatlas/assets/:path*", "destination": "/assets/:path*" },
+    { "source": "/whiskyatlas/favicon.svg", "destination": "/favicon.svg" },
+    { "source": "/whiskyatlas/:path*", "destination": "/index.html" }
+  ]
+}
